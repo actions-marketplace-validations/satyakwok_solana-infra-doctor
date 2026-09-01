@@ -1,3 +1,10 @@
+# sol-doctor real-run evidence
+# command:   ./target/release/sol-doctor ws --rpc https://api.mainnet-beta.solana.com --verbose --color never
+# endpoint:  wss://api.mainnet-beta.solana.com (public mainnet WS)
+# version:   sol-doctor 0.13.0 (commit b3f771f)
+# captured:  2026-06-05T20:32:38Z (UTC)
+# redaction: URLs/credentials are redacted by the CLI; public endpoint, no credentials used.
+# ----------------------------------------------------------------------
 Solana Infra Doctor · WebSocket Readiness
 
 Target
@@ -9,8 +16,9 @@ GOOD   WebSocket readiness checks passed
 
 Checks
 Check                 Status    Detail
-Connect               PASS      59 ms
+Connect               PASS      55 ms
 Subscribe             PASS      slotSubscribe · id 1
-First notification    PASS      271 ms · slot 424471479
+First notification    PASS      192 ms · slot 424533165
 Unsubscribe           PASS
 Close                 PASS
+# exit: 0

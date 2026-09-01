@@ -16,7 +16,7 @@
 [![CI](https://github.com/satyakwok/solana-infra-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/satyakwok/solana-infra-doctor/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/satyakwok/solana-infra-doctor/branch/main/graph/badge.svg)](https://codecov.io/gh/satyakwok/solana-infra-doctor)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#lisensi)
-[![Rust](https://img.shields.io/badge/rust-1.88%2B-orange.svg)](https://www.rust-lang.org/)
+[![Rust](https://img.shields.io/badge/rust-1.89%2B-orange.svg)](https://www.rust-lang.org/)
 [![Status](https://img.shields.io/badge/status-active-blue.svg)](#perintah)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/satyakwok/solana-infra-doctor)
 
@@ -51,6 +51,12 @@ WebSocket via `tokio-tungstenite`, dan Yellowstone gRPC via `tonic` dengan
 definisi resmi `yellowstone-grpc-proto` (tanpa SDK Solana/Agave lengkap).
 
 ## Pratinjau CLI
+
+<p align="center">
+  <img alt="output terminal sol-doctor check" src="https://raw.githubusercontent.com/satyakwok/solana-infra-doctor/main/docs/images/cli/terminal/check.png" width="760" />
+</p>
+
+<p align="center"><sub>Run <code>sol-doctor check</code> asli ke endpoint mainnet publik. Selengkapnya: <a href="docs/terminal-screenshots.md">terminal screenshots</a>.</sub></p>
 
 Bandingkan dua endpoint untuk sebuah workload (`sol-doctor compare --profile bot`)
 — endpoint yang lebih cepat tidak otomatis menang kalau slot yang disajikannya
@@ -232,6 +238,7 @@ untuk contoh output terminal dan laporan Markdown.
 | Area | Pemeriksaan |
 | --- | --- |
 | HTTP JSON-RPC | health, version, genesis hash, slot, blockhash, performance sample |
+| Data-readiness (`--data`) | enablement `getProgramAccounts` (ready/gated/degraded) + kedalaman history archival (`getFirstAvailableBlock`), untuk workload indexer/data |
 | Kesegaran & fee | kesegaran block-time (`getBlockTime`), prioritization fee terbaru |
 | Mode compare | skor, latency, kesegaran slot, kesegaran block-time, pemeriksaan gagal, endpoint terbaik/terburuk |
 | Keamanan jaringan | menolak perbandingan lintas-jaringan berdasarkan genesis hash |
@@ -362,6 +369,29 @@ Pakai timeout per-request kustom:
 sol-doctor check --rpc https://api.mainnet-beta.solana.com --timeout-ms 3000
 ```
 
+Tambahkan pemeriksaan data-readiness untuk workload indexer/data (enablement
+`getProgramAccounts` dan kedalaman history archival):
+
+```bash
+sol-doctor check --rpc https://api.mainnet-beta.solana.com --data
+```
+
+`--data` mati secara default (menambah dua request). Ia melaporkan apakah
+`getProgramAccounts` itu `ready`, `gated` (dimatikan, atau program-nya dikecualikan
+dari secondary index account), atau `degraded`, dan seberapa jauh history yang
+disajikan endpoint (`getFirstAvailableBlock`). Hasil `gated` itu fakta kapabilitas,
+bukan kegagalan endpoint — ia tidak mengubah verdict umum. Probe program-mu sendiri
+(sinyal paling akurat untuk indexer) dengan `--data-program`:
+
+```bash
+sol-doctor check --rpc https://api.mainnet-beta.solana.com \
+  --data --data-program <PUBKEY_PROGRAM_KAMU>
+```
+
+> Catatan: probe ini menguji *enablement* `getProgramAccounts`. Banyak provider
+> mengaktifkannya untuk program biasa tapi mengecualikan program besar (mis. SPL
+> Token) dari secondary index — jadi tes program spesifik yang workload-mu scan.
+
 Buat perilaku warning eksplisit untuk CI:
 
 ```bash
@@ -406,6 +436,21 @@ sol-doctor compare \
   --profile indexer \
   --report rpc-report.md
 ```
+
+Rank endpoint by data-readiness buat indexer (enablement `getProgramAccounts` +
+kedalaman archival masuk ke skor `indexer`):
+
+```bash
+sol-doctor compare \
+  --rpc https://api.mainnet-beta.solana.com \
+  --rpc https://example-rpc-provider.com \
+  --profile indexer --data
+```
+
+`--data` jalanin probe data-readiness ke tiap endpoint (mati default). `getProgramAccounts`
+yang `gated` nurunin skor `indexer` + nambah catatan; endpoint `ready` dengan archival
+penuh dikasih reward. Profil lain ngabaikan data-readiness. Pakai `--data-program` buat
+probe program lo sendiri.
 
 Mode compare mendukung profil berikut:
 
@@ -833,6 +878,20 @@ Laporan-laporan ini berguna sebagai sinyal kesiapan untuk perbandingan RPC,
 tinjauan kesiapan bot/indexer, diskusi CI, dan diagnostik bergaya konsultasi.
 Skornya adalah heuristik deterministik, bukan jaminan perilaku provider.
 
+## Bukti real-run
+
+Setiap fitur terdokumentasi dijalankan terhadap endpoint **nyata**, atau ditandai
+**blocked** karena butuh kredensial privat. Tidak ada output yang di-mock/dipalsukan.
+Matriks lengkap, perintah, dan timestamp: [`docs/audit/real-run-matrix.md`](docs/audit/real-run-matrix.md).
+
+- **HTTP `check`/`compare` + WebSocket `ws`**: ✅ run nyata ke endpoint publik
+  (mainnet/devnet/publicnode).
+- **GitHub Action `@v1`**: ✅ dijalankan di CI terhadap RPC publik.
+- **Yellowstone `grpc check`**: ✅ **run nyata berkredensial** ke Tatum mainnet —
+  saat ini **degraded** (auth + slot live berhasil; slot stream belum ready;
+  beberapa unary kena rate-limit 429). Bukan klaim bahwa gRPC sepenuhnya sehat.
+- **Yellowstone `grpc compare`**: ⛔ blocked — butuh beberapa endpoint berkredensial.
+
 ## Kode Exit
 
 | Kode | Verdict | Arti |
@@ -935,6 +994,8 @@ ruang lingkup.
 
 **Baru saja dirilis**
 
+- **Pemeriksaan data-readiness** (`check --data`) — enablement `getProgramAccounts`
+  dan kedalaman history archival untuk workload indexer/data.
 - **Perbandingan endpoint Yellowstone gRPC** (`grpc compare`) — rank endpoint
   gRPC berdasarkan latency connect, waktu ke event pertama, dan kesegaran slot
   untuk sebuah profil beban kerja.

@@ -27,6 +27,40 @@ HTTP latency.
 
 ![sol-doctor compare](images/cli/terminal/compare.png)
 
+## `check --data` — data-readiness (getProgramAccounts + archival)
+
+`sol-doctor check --rpc https://api.mainnet-beta.solana.com --data`
+
+Adds a **Data** category for indexer/data-pipeline workloads: whether
+`getProgramAccounts` is enabled (probed on a small non-excluded program) and how
+deep the endpoint's archival history goes. The Data line is informational and
+does not by itself flip the verdict.
+
+![sol-doctor check --data](images/cli/terminal/check-data.png)
+
+## `compare --data` — indexer data-readiness ranking
+
+`sol-doctor compare --rpc … --rpc … --profile indexer --data --verbose`
+
+The `indexer` profile scores `getProgramAccounts` enablement and archival depth,
+so an endpoint that serves only recent history ranks lower for backfill-heavy
+indexer workloads even when both are otherwise healthy.
+
+![sol-doctor compare --data](images/cli/terminal/compare-data.png)
+
+## `compare` — three public providers (`bot` profile)
+
+`sol-doctor compare --rpc … --rpc … --rpc … --profile bot --verbose`
+
+A point-in-time run against three **public, no-auth** endpoints (Solana
+Foundation, PublicNode, Lava). The lowest-latency endpoint is not the winner: for
+`bot`, slot freshness outweighs raw latency. **Example output, not an authoritative
+ranking** — latency and freshness vary by time, region, and load; re-run to
+reproduce. The full report is in
+[`examples/reports/rpc-comparison-multi-provider.md`](../examples/reports/rpc-comparison-multi-provider.md).
+
+![sol-doctor compare across three public providers](images/cli/terminal/compare-multi-provider.png)
+
 ## `ws` — WebSocket realtime readiness
 
 `sol-doctor ws --rpc https://api.mainnet-beta.solana.com --verbose`

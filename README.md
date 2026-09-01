@@ -16,7 +16,7 @@
 [![CI](https://github.com/satyakwok/solana-infra-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/satyakwok/solana-infra-doctor/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/satyakwok/solana-infra-doctor/branch/main/graph/badge.svg)](https://codecov.io/gh/satyakwok/solana-infra-doctor)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
-[![Rust](https://img.shields.io/badge/rust-1.88%2B-orange.svg)](https://www.rust-lang.org/)
+[![Rust](https://img.shields.io/badge/rust-1.89%2B-orange.svg)](https://www.rust-lang.org/)
 [![Status](https://img.shields.io/badge/status-active-blue.svg)](#commands)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/satyakwok/solana-infra-doctor)
 
@@ -49,7 +49,28 @@ It is local-first and dependency-light: HTTP JSON-RPC via `reqwest`, WebSocket
 via `tokio-tungstenite`, and Yellowstone gRPC via `tonic` with the official
 `yellowstone-grpc-proto` definitions (no full Solana/Agave SDK).
 
+## Quickstart
+
+```bash
+cargo binstall solana-infra-doctor          # prebuilt binary, no compile
+# or: cargo install solana-infra-doctor
+
+sol-doctor check --rpc https://api.mainnet-beta.solana.com
+```
+
+Compare endpoints for your workload: `sol-doctor compare --rpc … --rpc … --profile bot`.
+**Why not just `ping`?** "It's up" doesn't tell you if it's *usable* — fresh slots,
+valid blockhashes, enabled `getProgramAccounts`, archival depth. That's what this
+measures. **Want to help?** See [Contributing](CONTRIBUTING.md) and
+[good first issues](docs/contributing/seed-issues.md).
+
 ## CLI Preview
+
+<p align="center">
+  <img alt="sol-doctor check terminal output" src="https://raw.githubusercontent.com/satyakwok/solana-infra-doctor/main/docs/images/cli/terminal/check.png" width="760" />
+</p>
+
+<p align="center"><sub>A real <code>sol-doctor check</code> run against a public mainnet endpoint. More: <a href="docs/terminal-screenshots.md">terminal screenshots</a>.</sub></p>
 
 Compare two endpoints for a workload (`sol-doctor compare --profile bot`) — the
 faster endpoint is not automatically the winner when it serves staler slots:
@@ -229,6 +250,7 @@ sample terminal output and Markdown reports.
 | Area | Checks |
 | --- | --- |
 | HTTP JSON-RPC | health, version, genesis hash, slot, blockhash, performance samples |
+| Data-readiness (`--data`) | `getProgramAccounts` enablement (ready/gated/degraded) and archival history depth (`getFirstAvailableBlock`), for indexer/data workloads |
 | Freshness & fees | block-time freshness (`getBlockTime`), recent prioritization fees |
 | Compare mode | score, latency, slot freshness, block-time freshness, failed checks, best/worst endpoint |
 | Network safety | rejects mixed-network comparisons by genesis hash |
@@ -357,6 +379,29 @@ Use a custom per-request timeout:
 sol-doctor check --rpc https://api.mainnet-beta.solana.com --timeout-ms 3000
 ```
 
+Add data-readiness checks for indexer/data workloads (`getProgramAccounts`
+enablement and archival history depth):
+
+```bash
+sol-doctor check --rpc https://api.mainnet-beta.solana.com --data
+```
+
+`--data` is off by default (it adds two extra requests). It reports whether
+`getProgramAccounts` is `ready`, `gated` (disabled, or the program is excluded
+from the account secondary indexes), or `degraded`, and how far back the endpoint
+serves history (`getFirstAvailableBlock`). A `gated` result is a capability fact,
+not an endpoint failure — it does not change the general verdict. Probe your own
+program (the most accurate signal for an indexer) with `--data-program`:
+
+```bash
+sol-doctor check --rpc https://api.mainnet-beta.solana.com \
+  --data --data-program <YOUR_PROGRAM_PUBKEY>
+```
+
+> Note: the probe tests `getProgramAccounts` *enablement*. Many providers enable
+> it for normal programs but exclude large ones (e.g. the SPL Token program) from
+> the secondary indexes, so test the specific program your workload scans.
+
 Make warning behavior explicit for CI:
 
 ```bash
@@ -401,6 +446,22 @@ sol-doctor compare \
   --profile indexer \
   --report rpc-report.md
 ```
+
+Rank endpoints by data-readiness for an indexer (`getProgramAccounts` enablement
+and archival depth feed the `indexer` score):
+
+```bash
+sol-doctor compare \
+  --rpc https://api.mainnet-beta.solana.com \
+  --rpc https://example-rpc-provider.com \
+  --profile indexer --data
+```
+
+`--data` runs the data-readiness probes for every endpoint (off by default; see
+[`check --data`](#usage)). A `gated` `getProgramAccounts` lowers an endpoint's
+`indexer` score and adds an advisory note; a `ready` endpoint with full archival
+is rewarded. Other profiles ignore data-readiness. Use `--data-program` to probe
+your own program.
 
 Compare mode supports these profiles:
 
@@ -823,6 +884,30 @@ These reports are useful as a readiness signal for RPC comparison, bot/indexer
 readiness review, CI discussion, and consulting-style diagnostics. Scores are
 deterministic heuristics, not a guarantee of provider behavior.
 
+## Real-run evidence
+
+Every documented feature was executed against a **real** endpoint, or is
+explicitly marked **blocked** because it needs private credentials. No output here
+is mocked or fabricated. Full matrix, exact commands, and timestamps:
+[`docs/audit/real-run-matrix.md`](docs/audit/real-run-matrix.md).
+
+| Feature | Real public run | Evidence |
+| --- | --- | --- |
+| HTTP `check` (+ `--data`, `--json`, `--samples`) | ✅ | [`examples/terminal/`](examples/terminal/) (`check-mainnet`, `check-devnet`, `check-data-mainnet`, `check-json-mainnet`, `check-samples-mainnet`) |
+| HTTP `compare` (+ `--data`, `--report`) | ✅ | [`compare-mainnet-publicnode.txt`](examples/terminal/compare-mainnet-publicnode.txt), [`compare-data-indexer.txt`](examples/terminal/compare-data-indexer.txt), [report](examples/reports/compare-indexer-data-live.md) |
+| WebSocket `ws` (slot + logs) | ✅ | [`ws-mainnet.txt`](examples/terminal/ws-mainnet.txt), [`ws-logs-mainnet.txt`](examples/terminal/ws-logs-mainnet.txt) |
+| GitHub Action `@v1` | ✅ (CI) | [`action-selftest.yml`](.github/workflows/action-selftest.yml) |
+| Yellowstone `grpc check` | ✅ Tatum mainnet (**degraded**) | [`grpc-check-real-mainnet-tatum-redacted.txt`](examples/terminal/grpc-check-real-mainnet-tatum-redacted.txt), [report](examples/reports/grpc-check-real-mainnet-tatum-redacted.md), [details](docs/audit/grpc-real-run.md) |
+| Yellowstone `grpc compare` | ⛔ Blocked | [needs multiple credentialed endpoints](examples/terminal/grpc-compare-blocked-private-endpoint-required.txt) |
+
+Core public HTTP/WebSocket checks are backed by real public-endpoint runs.
+**Yellowstone `grpc check` is backed by a real credentialed Tatum mainnet run,
+currently documented as degraded** — the endpoint accepted authentication and
+returned live slot data, but did not produce a ready slot stream and rate-limited
+some unary methods (429). `grpc compare` still requires multiple credentialed
+endpoints. This is not a claim that gRPC is fully healthy or that all gRPC checks
+passed. Full matrix: [`docs/audit/real-run-matrix.md`](docs/audit/real-run-matrix.md).
+
 ## Exit Codes
 
 | Code | Verdict | Meaning |
@@ -831,6 +916,8 @@ deterministic heuristics, not a guarantee of provider behavior.
 | `1` | `WARNING` | Endpoint is reachable, but latency is elevated or one non-critical check failed. |
 | `2` | `BAD` | URL is invalid, endpoint is unreachable, critical checks failed, repeated timeouts occurred, or latency is too high. |
 | `3` | `UNKNOWN` or internal error | Not enough data for a reliable verdict, or an unexpected internal error occurred. |
+
+> See the [glossary](docs/glossary.md) for definitions of RPC readiness terms.
 
 ## Use in CI (GitHub Action)
 
@@ -924,6 +1011,8 @@ boundaries.
 
 **Recently shipped**
 
+- **Data-readiness checks** (`check --data`) — `getProgramAccounts` enablement and
+  archival history depth for indexer/data workloads.
 - **Yellowstone gRPC endpoint comparison** (`grpc compare`) — rank gRPC endpoints
   by connect latency, time-to-first-event, and slot freshness for a workload
   profile.
@@ -943,11 +1032,29 @@ boundaries.
 
 - Additional WebSocket subscriptions (account/program), beyond slot and logs.
 - Optional local benchmark history file.
-- A provider comparison playbook.
+- ~~A provider comparison playbook~~ — shipped (see [playbooks](docs/playbooks/)).
 
 **Not now**
 
 - Hosted dashboard, SaaS, user accounts, database, alerting, or a paid API.
+
+## Contributing
+
+Contributions are welcome — from typo fixes to new checks. Start here:
+
+- [Contributing guide](CONTRIBUTING.md) — setup, the gates every change must pass, and scope.
+- [Your first contribution](docs/contributing/first-contribution.md) — clone to PR in ~10 minutes.
+- [Good first issues & seed issues](docs/contributing/seed-issues.md) — pick something small.
+- Deep dives: [add a check](docs/contributing/add-a-check.md) ·
+  [add an example](docs/contributing/add-a-report-example.md) ·
+  [real-run evidence](docs/contributing/real-run-evidence.md).
+
+**Playbooks** — how to use it for a real workload:
+[bot](docs/playbooks/bot-rpc-readiness.md) ·
+[wallet / backend](docs/playbooks/wallet-backend-readiness.md) ·
+[indexer](docs/playbooks/indexer-readiness.md) ·
+[CI gate](docs/playbooks/ci-rpc-gate.md) ·
+[provider comparison](docs/playbooks/provider-comparison.md).
 
 ## License
 

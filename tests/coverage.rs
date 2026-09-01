@@ -1,16 +1,16 @@
 use solana_infra_doctor::{
     checks::{
-        calculate_verdict, run_check, verdict::summarize, CheckCategory, CheckStatus, ErrorKind,
-        RpcCheck,
+        CheckCategory, CheckStatus, ErrorKind, RpcCheck, calculate_verdict, run_check,
+        verdict::summarize,
     },
     cli::{CheckArgs, CompareArgs, CompareProfile, WsArgs},
     color::{ColorChoice, Palette},
     compare::{
-        build_compare_report, render_human as render_compare_human,
-        render_json as render_compare_json, render_markdown, run_compare, score_endpoint, slot_lag,
-        write_markdown_report, CompareEndpoint, CompareProfileSummary, CompareReport,
+        CompareEndpoint, CompareProfileSummary, CompareReport, build_compare_report,
+        render_human as render_compare_human, render_json as render_compare_json, render_markdown,
+        run_compare, score_endpoint, slot_lag, write_markdown_report,
     },
-    latency::{average_latency_ms, Latency, LatencyStats},
+    latency::{Latency, LatencyStats, average_latency_ms},
     redact::{redact_text, redact_url},
     report::{render_human, render_json},
     rpc::{
@@ -19,8 +19,8 @@ use solana_infra_doctor::{
     },
     verdict::Verdict,
     ws::{
-        classify, derive_ws_url, render_human as ws_render_human, render_json as ws_render_json,
-        run_ws, WsReport,
+        WsReport, classify, derive_ws_url, render_human as ws_render_human,
+        render_json as ws_render_json, run_ws,
     },
 };
 use std::{
@@ -139,6 +139,8 @@ fn args_for(url: String) -> CheckArgs {
         json: false,
         fail_on_warning: false,
         samples: 1,
+        data: false,
+        data_program: None,
         timeout_ms: 1_000,
     }
 }
@@ -238,10 +240,12 @@ async fn full_check_returns_good_for_healthy_rpc() {
     assert!(report.token_program_ready);
     assert!(report.token_2022_ready);
     assert!(report.average_latency_ms.is_some());
-    assert!(report
-        .checks
-        .iter()
-        .all(|check| check.status == CheckStatus::Success));
+    assert!(
+        report
+            .checks
+            .iter()
+            .all(|check| check.status == CheckStatus::Success)
+    );
 }
 
 #[tokio::test]
@@ -263,32 +267,42 @@ async fn full_check_reports_multiple_malformed_and_rpc_failures() {
     server.join();
 
     assert_eq!(report.verdict, Verdict::Bad);
-    assert!(report
-        .checks
-        .iter()
-        .any(|check| check.detail == "unexpected health response: behind"));
-    assert!(report
-        .checks
-        .iter()
-        .any(|check| check.method == "getVersion" && check.detail == "missing result"));
-    assert!(report
-        .checks
-        .iter()
-        .any(|check| check.method == "getGenesisHash" && check.detail == "empty genesis hash"));
+    assert!(
+        report
+            .checks
+            .iter()
+            .any(|check| check.detail == "unexpected health response: behind")
+    );
+    assert!(
+        report
+            .checks
+            .iter()
+            .any(|check| check.method == "getVersion" && check.detail == "missing result")
+    );
+    assert!(
+        report
+            .checks
+            .iter()
+            .any(|check| check.method == "getGenesisHash" && check.detail == "empty genesis hash")
+    );
     assert!(report
         .checks
         .iter()
         .any(|check| check.method == "getSlot" && check.error_kind == Some(ErrorKind::RpcError)));
-    assert!(report
-        .checks
-        .iter()
-        .any(|check| check.method == "isBlockhashValid"
-            && check.detail == "latest blockhash unavailable"));
-    assert!(report
-        .checks
-        .iter()
-        .any(|check| check.method == "getRecentPerformanceSamples"
-            && check.detail == "no recent performance samples returned"));
+    assert!(
+        report
+            .checks
+            .iter()
+            .any(|check| check.method == "isBlockhashValid"
+                && check.detail == "latest blockhash unavailable")
+    );
+    assert!(
+        report
+            .checks
+            .iter()
+            .any(|check| check.method == "getRecentPerformanceSamples"
+                && check.detail == "no recent performance samples returned")
+    );
 }
 
 #[tokio::test]
@@ -308,29 +322,40 @@ async fn full_check_reports_rpc_error_bad_metadata_and_missing_results() {
     server.join();
 
     assert_eq!(report.verdict, Verdict::Bad);
-    assert!(report
-        .checks
-        .iter()
-        .any(|check| check.method == "getHealth" && check.error_kind == Some(ErrorKind::RpcError)));
-    assert!(report
-        .checks
-        .iter()
-        .any(|check| check.method == "getVersion"
-            && check.error_kind == Some(ErrorKind::MalformedResponse)
-            && check.detail.contains("expected JSON-RPC 2.0")));
-    assert!(report
-        .checks
-        .iter()
-        .any(|check| check.method == "getGenesisHash" && check.detail == "missing result"));
-    assert!(report
-        .checks
-        .iter()
-        .any(|check| check.method == "getLatestBlockhash" && check.detail == "missing result"));
-    assert!(report
-        .checks
-        .iter()
-        .any(|check| check.method == "getRecentPerformanceSamples"
-            && check.detail == "missing result"));
+    assert!(
+        report
+            .checks
+            .iter()
+            .any(|check| check.method == "getHealth"
+                && check.error_kind == Some(ErrorKind::RpcError))
+    );
+    assert!(
+        report
+            .checks
+            .iter()
+            .any(|check| check.method == "getVersion"
+                && check.error_kind == Some(ErrorKind::MalformedResponse)
+                && check.detail.contains("expected JSON-RPC 2.0"))
+    );
+    assert!(
+        report
+            .checks
+            .iter()
+            .any(|check| check.method == "getGenesisHash" && check.detail == "missing result")
+    );
+    assert!(
+        report
+            .checks
+            .iter()
+            .any(|check| check.method == "getLatestBlockhash" && check.detail == "missing result")
+    );
+    assert!(
+        report
+            .checks
+            .iter()
+            .any(|check| check.method == "getRecentPerformanceSamples"
+                && check.detail == "missing result")
+    );
 }
 
 #[tokio::test]
@@ -349,17 +374,21 @@ async fn full_check_reports_invalid_blockhash_and_bad_response_metadata() {
     server.join();
 
     assert_eq!(report.verdict, Verdict::Bad);
-    assert!(report
-        .checks
-        .iter()
-        .any(|check| check.method == "isBlockhashValid"
-            && check.detail == "latest blockhash is not valid"));
-    assert!(report
-        .checks
-        .iter()
-        .any(|check| check.method == "getRecentPerformanceSamples"
-            && check.error_kind == Some(ErrorKind::MalformedResponse)
-            && check.detail.contains("expected response id 7")));
+    assert!(
+        report
+            .checks
+            .iter()
+            .any(|check| check.method == "isBlockhashValid"
+                && check.detail == "latest blockhash is not valid")
+    );
+    assert!(
+        report
+            .checks
+            .iter()
+            .any(|check| check.method == "getRecentPerformanceSamples"
+                && check.error_kind == Some(ErrorKind::MalformedResponse)
+                && check.detail.contains("expected response id 7"))
+    );
 }
 
 #[tokio::test]
@@ -378,10 +407,12 @@ async fn full_check_reports_missing_blockhash_valid_result() {
     server.join();
 
     assert_eq!(report.verdict, Verdict::Bad);
-    assert!(report
-        .checks
-        .iter()
-        .any(|check| check.method == "isBlockhashValid" && check.detail == "missing result"));
+    assert!(
+        report
+            .checks
+            .iter()
+            .any(|check| check.method == "isBlockhashValid" && check.detail == "missing result")
+    );
 }
 
 #[tokio::test]
@@ -407,11 +438,13 @@ async fn full_check_classifies_http_and_decode_errors() {
             .any(|check| check.method == "getHealth"
                 && check.error_kind == Some(ErrorKind::HttpError))
     );
-    assert!(report
-        .checks
-        .iter()
-        .any(|check| check.method == "getVersion"
-            && check.error_kind == Some(ErrorKind::MalformedResponse)));
+    assert!(
+        report
+            .checks
+            .iter()
+            .any(|check| check.method == "getVersion"
+                && check.error_kind == Some(ErrorKind::MalformedResponse))
+    );
 }
 
 #[tokio::test]
@@ -466,6 +499,7 @@ fn verdict_latency_and_report_helpers_are_covered() {
     assert_eq!(average_latency_ms([]), None);
 
     let report = solana_infra_doctor::checks::CheckReport {
+        schema_version: 1,
         verdict: Verdict::Warning,
         rpc_url: "https://api.mainnet-beta.solana.com/".to_string(),
         summary: "RPC checks succeeded, but average latency is elevated at 600ms".to_string(),
@@ -475,6 +509,9 @@ fn verdict_latency_and_report_helpers_are_covered() {
         prioritization_fee_median: None,
         token_program_ready: true,
         token_2022_ready: true,
+        program_accounts: None,
+        oldest_available_slot: None,
+        archival_depth_slots: None,
         fail_on_warning: true,
         checks: vec![success, failed],
     };
@@ -494,6 +531,7 @@ fn verdict_latency_and_report_helpers_are_covered() {
 
     let json = render_json(&report).unwrap();
     assert!(json.contains("\"verdict\": \"WARNING\""));
+    assert!(json.contains("\"schema_version\": 1"));
     solana_infra_doctor::report::print_json(&report).unwrap();
 
     assert_eq!(ErrorKind::InvalidUrl.label(), "invalid_url");
@@ -634,6 +672,7 @@ fn compare_check_report(
     });
 
     solana_infra_doctor::checks::CheckReport {
+        schema_version: 1,
         verdict,
         rpc_url: url.to_string(),
         summary: verdict.to_string(),
@@ -643,6 +682,9 @@ fn compare_check_report(
         prioritization_fee_median: None,
         token_program_ready: false,
         token_2022_ready: false,
+        program_accounts: None,
+        oldest_available_slot: None,
+        archival_depth_slots: None,
         fail_on_warning: false,
         checks,
     }
@@ -669,6 +711,8 @@ async fn compare_rejects_fewer_than_two_rpc_urls() {
         profile: CompareProfile::General,
         json: false,
         report: None,
+        data: false,
+        data_program: None,
         timeout_ms: 1_000,
     })
     .await
@@ -689,6 +733,8 @@ async fn compare_success_reuses_check_flow_and_redacts_urls() {
         profile: CompareProfile::General,
         json: false,
         report: None,
+        data: false,
+        data_program: None,
         timeout_ms: 1_000,
     })
     .await
@@ -767,6 +813,9 @@ fn compare_profiles_apply_expected_adjustments_and_notes() {
         prioritization_fee_median: None,
         token_program_ready: false,
         token_2022_ready: false,
+        program_accounts: None,
+        oldest_available_slot: None,
+        archival_depth_slots: None,
         failed_checks: vec!["getRecentPerformanceSamples".to_string()],
         blockhash_valid: false,
         notes: Vec::new(),
@@ -789,10 +838,12 @@ fn compare_profiles_apply_expected_adjustments_and_notes() {
             &[],
         )],
     );
-    assert!(wallet_report.endpoints[0]
-        .notes
-        .iter()
-        .any(|note| note.contains("blockhash")));
+    assert!(
+        wallet_report.endpoints[0]
+            .notes
+            .iter()
+            .any(|note| note.contains("blockhash"))
+    );
 
     let ci_report = build_compare_report(
         CompareProfile::Ci,
@@ -815,9 +866,11 @@ fn compare_profiles_apply_expected_adjustments_and_notes() {
             ),
         ],
     );
-    assert!(ci_report
-        .recommendation
-        .contains("WARNING or BAD endpoints are not recommended for pass gates"));
+    assert!(
+        ci_report
+            .recommendation
+            .contains("WARNING or BAD endpoints are not recommended for pass gates")
+    );
 
     let indexer_report = build_compare_report(
         CompareProfile::Indexer,
@@ -840,17 +893,23 @@ fn compare_profiles_apply_expected_adjustments_and_notes() {
             ),
         ],
     );
-    assert!(indexer_report
-        .recommendation
-        .contains("freshness-sensitive indexer workloads"));
-    assert!(indexer_report.endpoints[1]
-        .notes
-        .iter()
-        .any(|note| note.contains("performance samples")));
-    assert!(indexer_report.endpoints[1]
-        .notes
-        .iter()
-        .any(|note| note.contains("Slot lag")));
+    assert!(
+        indexer_report
+            .recommendation
+            .contains("freshness-sensitive indexer workloads")
+    );
+    assert!(
+        indexer_report.endpoints[1]
+            .notes
+            .iter()
+            .any(|note| note.contains("performance samples"))
+    );
+    assert!(
+        indexer_report.endpoints[1]
+            .notes
+            .iter()
+            .any(|note| note.contains("Slot lag"))
+    );
 }
 
 #[test]
@@ -892,6 +951,7 @@ fn compare_json_markdown_and_human_outputs_have_required_shape() {
     let json = render_compare_json(&report).unwrap();
     let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
     assert_eq!(parsed["profile"], "bot");
+    assert_eq!(parsed["schema_version"], 1);
     assert_eq!(parsed["best_endpoint_index"], 1);
     assert_eq!(parsed["worst_endpoint_index"], 2);
     assert!(parsed["endpoints"].is_array());
@@ -957,10 +1017,12 @@ fn compare_tie_breakers_and_format_variants_are_covered() {
 
     assert_eq!(report.best_endpoint_index, Some(2));
     assert_eq!(report.worst_endpoint_index, Some(1));
-    assert!(report.endpoints[1]
-        .notes
-        .iter()
-        .any(|note| note.contains("core RPC methods")));
+    assert!(
+        report.endpoints[1]
+            .notes
+            .iter()
+            .any(|note| note.contains("core RPC methods"))
+    );
 
     let human = render_compare_human(&report, plain(), true);
     assert!(human.contains("Slot"));
@@ -1131,6 +1193,8 @@ async fn check_does_not_leak_secret_in_error_output() {
         json: false,
         fail_on_warning: false,
         samples: 1,
+        data: false,
+        data_program: None,
         timeout_ms: 1_500,
     })
     .await
@@ -1138,10 +1202,12 @@ async fn check_does_not_leak_secret_in_error_output() {
 
     assert_eq!(report.verdict, Verdict::Bad);
     assert!(!report.rpc_url.contains("FAKE_SECRET_123"));
-    assert!(report
-        .checks
-        .iter()
-        .all(|check| !check.detail.contains("FAKE_SECRET_123")));
+    assert!(
+        report
+            .checks
+            .iter()
+            .all(|check| !check.detail.contains("FAKE_SECRET_123"))
+    );
 
     // The secret must never appear in default human output, verbose human
     // output (which shows the full redacted URL), or JSON.
@@ -1261,6 +1327,7 @@ async fn ws_happy_path_reports_good() {
     let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
     assert_eq!(parsed["verdict"], "GOOD");
     assert_eq!(parsed["first_slot"], 424_000_000);
+    assert_eq!(parsed["schema_version"], 1);
     assert_eq!(parsed["subscription_method"], "slotSubscribe");
 }
 
@@ -1359,17 +1426,21 @@ fn ws_url_derivation_and_redaction() {
     .unwrap();
     assert_eq!(override_ws.as_str(), "wss://realtime.example.com/feed");
 
-    assert!(derive_ws_url(
-        &Url::parse("https://example.com").unwrap(),
-        Some("https://not-websocket.example.com")
-    )
-    .is_err());
+    assert!(
+        derive_ws_url(
+            &Url::parse("https://example.com").unwrap(),
+            Some("https://not-websocket.example.com")
+        )
+        .is_err()
+    );
     // Unparseable override and a non-HTTP source scheme are both rejected.
-    assert!(derive_ws_url(
-        &Url::parse("https://example.com").unwrap(),
-        Some("not a url")
-    )
-    .is_err());
+    assert!(
+        derive_ws_url(
+            &Url::parse("https://example.com").unwrap(),
+            Some("not a url")
+        )
+        .is_err()
+    );
     assert!(derive_ws_url(&Url::parse("ftp://example.com").unwrap(), None).is_err());
 
     // Secrets in the derived WebSocket URL are redacted.
@@ -1384,6 +1455,7 @@ fn ws_url_derivation_and_redaction() {
 #[test]
 fn ws_classify_covers_warning_and_bad_branches() {
     let base = WsReport {
+        schema_version: 1,
         verdict: Verdict::Unknown,
         rpc_url: "https://example.com/".to_string(),
         ws_url: "wss://example.com/".to_string(),
@@ -1453,6 +1525,7 @@ async fn ws_ignores_non_text_frames_before_notification() {
 #[test]
 fn ws_render_human_shows_degraded_steps_and_notes() {
     let degraded = WsReport {
+        schema_version: 1,
         verdict: Verdict::Warning,
         rpc_url: "https://example.com/".to_string(),
         ws_url: "wss://example.com/".to_string(),
@@ -1523,10 +1596,12 @@ fn compare_rejects_mismatched_genesis_networks() {
     assert_eq!(report.best_endpoint_index, None);
     assert_eq!(report.worst_endpoint_index, None);
     assert!(report.mismatch_reason.is_some());
-    assert!(report
-        .endpoints
-        .iter()
-        .all(|endpoint| endpoint.slot_lag.is_none()));
+    assert!(
+        report
+            .endpoints
+            .iter()
+            .all(|endpoint| endpoint.slot_lag.is_none())
+    );
 
     let concise = render_compare_human(&report, plain(), false);
     assert!(concise.contains("different Solana networks"));
@@ -1570,15 +1645,21 @@ fn compare_recommendation_describes_latency_freshness_tradeoff() {
     assert!(!report.network_mismatch);
     assert_eq!(report.best_endpoint_index, Some(2));
     assert_eq!(report.worst_endpoint_index, Some(1));
-    assert!(report
-        .recommendation
-        .contains("RPC #1 has lower latency, but RPC #2 is fresher"));
-    assert!(report
-        .recommendation
-        .contains("slot freshness may matter more than raw HTTP latency"));
-    assert!(!report
-        .recommendation
-        .contains("Avoid RPC #1 for latency-sensitive"));
+    assert!(
+        report
+            .recommendation
+            .contains("RPC #1 has lower latency, but RPC #2 is fresher")
+    );
+    assert!(
+        report
+            .recommendation
+            .contains("slot freshness may matter more than raw HTTP latency")
+    );
+    assert!(
+        !report
+            .recommendation
+            .contains("Avoid RPC #1 for latency-sensitive")
+    );
 }
 
 #[test]
@@ -1601,11 +1682,13 @@ fn colored_human_output_is_semantic_and_disabled_is_byte_identical() {
     let check_default_colored = render_human(&check, on, false);
     assert_ne!(check_default_colored, check_default_plain);
     // Title carries the azure accent; verdict and category statuses are colored.
-    assert!(check_default_colored
-        .contains("\x1b[1;38;2;88;166;255mSolana Infra Doctor · RPC Readiness\x1b[0m"));
+    assert!(
+        check_default_colored
+            .contains("\x1b[1;38;2;88;166;255mSolana Infra Doctor · RPC Readiness\x1b[0m")
+    );
     assert!(check_default_colored.contains("\x1b[1;38;2;248;81;73mBAD\x1b[0m")); // verdict
     assert!(check_default_colored.contains("\x1b[1;38;2;63;185;80mPASS")); // a passing category
-                                                                           // Verbose: the failed method renders FAIL in bold red; disabled stays plain.
+    // Verbose: the failed method renders FAIL in bold red; disabled stays plain.
     let check_verbose_plain = render_human(&check, off, true);
     assert_eq!(render_human(&check, off, true), check_verbose_plain);
     let check_verbose_colored = render_human(&check, on, true);
@@ -1636,11 +1719,13 @@ fn colored_human_output_is_semantic_and_disabled_is_byte_identical() {
     let compare_plain = render_compare_human(&compare, off, false);
     assert_eq!(render_compare_human(&compare, off, false), compare_plain);
     let compare_colored = render_compare_human(&compare, on, false);
-    assert!(compare_colored
-        .contains("\x1b[1;38;2;88;166;255mSolana Infra Doctor · RPC Comparison\x1b[0m"));
+    assert!(
+        compare_colored
+            .contains("\x1b[1;38;2;88;166;255mSolana Infra Doctor · RPC Comparison\x1b[0m")
+    );
     assert!(compare_colored.contains("\x1b[1;38;2;63;185;80mGOOD\x1b[0m")); // green verdict
     assert!(compare_colored.contains("\x1b[1;38;2;210;153;34mWARNING\x1b[0m")); // amber verdict
-                                                                                // Verbose: per-endpoint blocks, bold RPC headings, blockhash yes/no colored.
+    // Verbose: per-endpoint blocks, bold RPC headings, blockhash yes/no colored.
     let compare_verbose = render_compare_human(&compare, on, true);
     assert!(compare_verbose.contains("\x1b[1mRPC #1\x1b[0m"));
     assert!(compare_verbose.contains("\x1b[38;2;63;185;80myes\x1b[0m")); // blockhash yes -> green
@@ -1682,6 +1767,7 @@ fn colored_human_output_is_semantic_and_disabled_is_byte_identical() {
 
     // --- ws (a passing and a failing step, plus notes) ---
     let ws = WsReport {
+        schema_version: 1,
         verdict: Verdict::Warning,
         rpc_url: "https://example.com/".to_string(),
         ws_url: "wss://example.com/".to_string(),
@@ -1700,8 +1786,10 @@ fn colored_human_output_is_semantic_and_disabled_is_byte_identical() {
     let ws_plain = ws_render_human(&ws, off, false);
     assert_eq!(ws_render_human(&ws, off, false), ws_plain);
     let ws_colored = ws_render_human(&ws, on, false);
-    assert!(ws_colored
-        .contains("\x1b[1;38;2;88;166;255mSolana Infra Doctor · WebSocket Readiness\x1b[0m"));
+    assert!(
+        ws_colored
+            .contains("\x1b[1;38;2;88;166;255mSolana Infra Doctor · WebSocket Readiness\x1b[0m")
+    );
     assert!(ws_colored.contains("\x1b[1;38;2;63;185;80mPASS")); // Connect PASS -> bold green
     assert!(ws_colored.contains("\x1b[1;38;2;248;81;73mFAIL")); // Close FAIL -> bold red
     assert!(ws_colored.contains("\x1b[1mNotes\x1b[0m")); // bold heading
@@ -1749,7 +1837,7 @@ fn palette_helpers_and_choice_resolution() {
 
 #[test]
 fn output_style_helpers() {
-    use solana_infra_doctor::output::style::{endpoint_label, millis, Status};
+    use solana_infra_doctor::output::style::{Status, endpoint_label, millis};
 
     assert_eq!(millis(68), "68 ms");
 
@@ -1804,8 +1892,10 @@ fn verdict_summary_and_threshold_branches() {
         false,
         Some(ErrorKind::RpcError),
     )];
-    assert!(summarize(Verdict::Warning, &one_fail, Some(50), false)
-        .contains("non-critical check failed"));
+    assert!(
+        summarize(Verdict::Warning, &one_fail, Some(50), false)
+            .contains("non-critical check failed")
+    );
     let elevated = summarize(Verdict::Warning, &pass, Some(800), true);
     assert!(elevated.contains("elevated at 800 ms"));
     assert!(elevated.contains("--fail-on-warning is enabled"));
@@ -1870,6 +1960,7 @@ fn verdict_summary_and_threshold_branches() {
 #[test]
 fn ws_verbose_shows_full_rpc_url() {
     let report = WsReport {
+        schema_version: 1,
         verdict: Verdict::Good,
         rpc_url: "https://api.mainnet-beta.solana.com/".to_string(),
         ws_url: "wss://api.mainnet-beta.solana.com/".to_string(),
@@ -1898,6 +1989,7 @@ fn compare_recommendation_falls_back_when_best_index_has_no_endpoint() {
     // A defensive path: a best index that does not match any endpoint falls back
     // to printing the bare index.
     let report = CompareReport {
+        schema_version: 1,
         profile: CompareProfileSummary::Bot,
         endpoints: vec![CompareEndpoint {
             index: 1,
@@ -1912,6 +2004,9 @@ fn compare_recommendation_falls_back_when_best_index_has_no_endpoint() {
             prioritization_fee_median: None,
             token_program_ready: true,
             token_2022_ready: true,
+            program_accounts: None,
+            oldest_available_slot: None,
+            archival_depth_slots: None,
             failed_checks: Vec::new(),
             blockhash_valid: true,
             notes: Vec::new(),
@@ -1990,6 +2085,7 @@ fn human_output_columns_align_with_and_without_color() {
         ],
     );
     let ws = WsReport {
+        schema_version: 1,
         verdict: Verdict::Good,
         rpc_url: "https://api.mainnet-beta.solana.com/".to_string(),
         ws_url: "wss://api.mainnet-beta.solana.com/".to_string(),
@@ -2125,10 +2221,12 @@ async fn rpc_retries_transient_429_then_succeeds() {
     server.join();
 
     assert_eq!(report.verdict, Verdict::Good);
-    assert!(report
-        .checks
-        .iter()
-        .all(|check| check.status == CheckStatus::Success));
+    assert!(
+        report
+            .checks
+            .iter()
+            .all(|check| check.status == CheckStatus::Success)
+    );
 }
 
 #[tokio::test]
@@ -2137,7 +2235,7 @@ async fn resilience_backoff_and_rate_limit() {
 
     let _ = Resilience::new(); // exercise new()
     let resilience = Resilience::default(); // and Default
-                                            // Two retries are available (0 and 1), then the policy gives up.
+    // Two retries are available (0 and 1), then the policy gives up.
     assert!(resilience.retry_delay(0).is_some());
     assert!(resilience.retry_delay(1).is_some());
     assert!(resilience.retry_delay(2).is_none());
@@ -2173,24 +2271,24 @@ async fn start_mock_ws_reconnecting() -> String {
         let notification = r#"{"jsonrpc":"2.0","method":"slotNotification","params":{"result":{"parent":1,"root":1,"slot":424000000},"subscription":7}}"#;
 
         // First connection: accept, then drop without a notification.
-        if let Ok((stream, _)) = listener.accept().await {
-            if let Ok(mut ws) = accept_async(stream).await {
-                let _ = ws.next().await; // subscribe request
-                let _ = ws.close(None).await;
-            }
+        if let Ok((stream, _)) = listener.accept().await
+            && let Ok(mut ws) = accept_async(stream).await
+        {
+            let _ = ws.next().await; // subscribe request
+            let _ = ws.close(None).await;
         }
         // Second connection: behave happily.
-        if let Ok((stream, _)) = listener.accept().await {
-            if let Ok(mut ws) = accept_async(stream).await {
-                let _ = ws.next().await; // subscribe request
-                let _ = ws.send(Message::text(confirm)).await;
-                let _ = ws.send(Message::text(notification)).await;
-                let _ = ws.next().await; // unsubscribe request
-                let _ = ws
-                    .send(Message::text(r#"{"jsonrpc":"2.0","result":true,"id":2}"#))
-                    .await;
-                let _ = ws.close(None).await;
-            }
+        if let Ok((stream, _)) = listener.accept().await
+            && let Ok(mut ws) = accept_async(stream).await
+        {
+            let _ = ws.next().await; // subscribe request
+            let _ = ws.send(Message::text(confirm)).await;
+            let _ = ws.send(Message::text(notification)).await;
+            let _ = ws.next().await; // unsubscribe request
+            let _ = ws
+                .send(Message::text(r#"{"jsonrpc":"2.0","result":true,"id":2}"#))
+                .await;
+            let _ = ws.close(None).await;
         }
     });
 
@@ -2218,16 +2316,20 @@ fn ws_subscription_methods_for_slot_and_logs() {
     assert_eq!(Subscription::Slot.method(), "slotSubscribe");
     assert_eq!(Subscription::Slot.unsubscribe_method(), "slotUnsubscribe");
     assert_eq!(Subscription::Slot.notification(), "slotNotification");
-    assert!(Subscription::Slot
-        .subscribe_request()
-        .contains("slotSubscribe"));
+    assert!(
+        Subscription::Slot
+            .subscribe_request()
+            .contains("slotSubscribe")
+    );
 
     assert_eq!(Subscription::Logs.method(), "logsSubscribe");
     assert_eq!(Subscription::Logs.unsubscribe_method(), "logsUnsubscribe");
     assert_eq!(Subscription::Logs.notification(), "logsNotification");
-    assert!(Subscription::Logs
-        .subscribe_request()
-        .contains("logsSubscribe"));
+    assert!(
+        Subscription::Logs
+            .subscribe_request()
+            .contains("logsSubscribe")
+    );
 
     let with_slot: serde_json::Value =
         serde_json::from_str(r#"{"params":{"result":{"slot":42}}}"#).unwrap();
@@ -2302,10 +2404,12 @@ fn compare_block_time_freshness_scoring_and_render() {
 
     // The fresher finalized tip scores higher; the stale one is penalized + noted.
     assert!(report.endpoints[1].score > report.endpoints[0].score);
-    assert!(report.endpoints[0]
-        .notes
-        .iter()
-        .any(|note| note.contains("Finalized block time is stale")));
+    assert!(
+        report.endpoints[0]
+            .notes
+            .iter()
+            .any(|note| note.contains("Finalized block time is stale"))
+    );
 
     // Verbose output surfaces the new fields (Some branches of the formatters).
     let verbose = render_compare_human(&report, plain(), true);
@@ -2372,11 +2476,13 @@ async fn token_program_readiness_failure_paths() {
     assert!(!report.token_2022_ready);
     // Token failures are informational: they cap the verdict at WARNING, not BAD.
     assert_eq!(report.verdict, Verdict::Warning);
-    assert!(report
-        .checks
-        .iter()
-        .any(|check| check.category == CheckCategory::Token
-            && check.detail.contains("not an executable program")));
+    assert!(
+        report
+            .checks
+            .iter()
+            .any(|check| check.category == CheckCategory::Token
+                && check.detail.contains("not an executable program"))
+    );
 
     // Run 2: the Token Program account is missing (value: null); Token-2022 is ok.
     let mut responses = healthy_rpc_responses(347_000_000);
@@ -2391,10 +2497,12 @@ async fn token_program_readiness_failure_paths() {
 
     assert!(!report.token_program_ready);
     assert!(report.token_2022_ready);
-    assert!(report
-        .checks
-        .iter()
-        .any(|check| check.detail.contains("account not found")));
+    assert!(
+        report
+            .checks
+            .iter()
+            .any(|check| check.detail.contains("account not found"))
+    );
 
     // The single-check Result block surfaces the Token row (both readiness arms).
     let human = render_human(&report, plain(), false);
@@ -2424,14 +2532,18 @@ fn compare_token_readiness_scoring_notes_and_render() {
     // Under a token-sensitive profile, serving the token programs scores higher.
     assert!(report.endpoints[0].score > report.endpoints[1].score);
     // The endpoint missing the programs is noted; the ready one is not.
-    assert!(report.endpoints[1]
-        .notes
-        .iter()
-        .any(|note| note.contains("Token-2022 program account is unavailable")));
-    assert!(!report.endpoints[0]
-        .notes
-        .iter()
-        .any(|note| note.contains("unavailable")));
+    assert!(
+        report.endpoints[1]
+            .notes
+            .iter()
+            .any(|note| note.contains("Token-2022 program account is unavailable"))
+    );
+    assert!(
+        !report.endpoints[0]
+            .notes
+            .iter()
+            .any(|note| note.contains("unavailable"))
+    );
 
     // Verbose + Markdown surface both readiness arms.
     let verbose = render_compare_human(&report, plain(), true);
@@ -2448,16 +2560,350 @@ fn compare_token_readiness_scoring_notes_and_render() {
         CompareProfile::Wallet,
         &[report_with_tokens("https://w.example.com/", false, false)],
     );
-    assert!(wallet.endpoints[0]
-        .notes
-        .iter()
-        .any(|note| note.contains("wallet SPL token flows")));
+    assert!(
+        wallet.endpoints[0]
+            .notes
+            .iter()
+            .any(|note| note.contains("wallet SPL token flows"))
+    );
     let bot = build_compare_report(
         CompareProfile::Bot,
         &[report_with_tokens("https://b.example.com/", false, false)],
     );
-    assert!(bot.endpoints[0]
-        .notes
-        .iter()
-        .any(|note| note.contains("token-trading bot")));
+    assert!(
+        bot.endpoints[0]
+            .notes
+            .iter()
+            .any(|note| note.contains("token-trading bot"))
+    );
+}
+
+// --- Data-readiness checks (`--data`): getProgramAccounts + archival depth ---
+
+fn data_args(url: String) -> CheckArgs {
+    CheckArgs {
+        rpc: url,
+        json: false,
+        fail_on_warning: false,
+        samples: 1,
+        data: true,
+        data_program: None,
+        timeout_ms: 1_000,
+    }
+}
+
+/// The 12 healthy core responses (ids 1-12) plus the two data responses
+/// (getProgramAccounts id 13, getFirstAvailableBlock id 14).
+fn data_responses(slot: u64, gpa: &'static str, first_block: &'static str) -> Vec<MockResponse> {
+    let mut responses = healthy_rpc_responses(slot);
+    responses.push(MockResponse::ok(gpa));
+    responses.push(MockResponse::ok(first_block));
+    responses
+}
+
+#[tokio::test]
+async fn data_reports_gpa_ready_and_archival_depth() {
+    let server = MockRpcServer::start(data_responses(
+        424_000_000,
+        r#"{"jsonrpc":"2.0","id":13,"result":[]}"#,
+        r#"{"jsonrpc":"2.0","id":14,"result":423000000}"#,
+    ));
+    let report = run_check(data_args(server.url.clone())).await.unwrap();
+    server.join();
+
+    assert_eq!(
+        report.program_accounts,
+        Some(solana_infra_doctor::checks::ProgramAccountsReadiness::Ready)
+    );
+    assert_eq!(report.oldest_available_slot, Some(423_000_000));
+    assert_eq!(report.archival_depth_slots, Some(1_000_000));
+    // Data readiness is informational: a ready endpoint stays GOOD.
+    assert_eq!(report.verdict, Verdict::Good);
+
+    let concise = render_human(&report, plain(), false);
+    assert!(concise.contains("Data"));
+    assert!(concise.contains("getProgramAccounts ready"));
+    assert!(concise.contains("history from slot 423000000"));
+    let verbose = render_human(&report, plain(), true);
+    assert!(verbose.contains("getFirstAvailableBlock"));
+    // JSON carries the new fields.
+    let json = render_json(&report).unwrap();
+    assert!(json.contains("\"program_accounts\": \"ready\""));
+    assert!(json.contains("\"oldest_available_slot\": 423000000"));
+}
+
+#[tokio::test]
+async fn data_reports_gpa_gated_and_full_archival() {
+    let server = MockRpcServer::start(data_responses(
+        424_000_000,
+        r#"{"jsonrpc":"2.0","id":13,"error":{"code":-32010,"message":"excluded from account secondary indexes"}}"#,
+        r#"{"jsonrpc":"2.0","id":14,"result":0}"#,
+    ));
+    let report = run_check(data_args(server.url.clone())).await.unwrap();
+    server.join();
+
+    assert_eq!(
+        report.program_accounts,
+        Some(solana_infra_doctor::checks::ProgramAccountsReadiness::Gated)
+    );
+    assert_eq!(report.oldest_available_slot, Some(0));
+    // A gated gPA is a capability fact, not an endpoint failure: still GOOD.
+    assert_eq!(report.verdict, Verdict::Good);
+
+    let concise = render_human(&report, plain(), false);
+    assert!(concise.contains("getProgramAccounts gated"));
+    assert!(concise.contains("history full (from genesis)"));
+    // The gated probe still renders as a PASS in the Data category.
+    let verbose = render_human(&report, colored(), true);
+    assert!(verbose.contains('\u{1b}'));
+}
+
+#[tokio::test]
+async fn data_gpa_malformed_no_error_is_gated() {
+    // A response with neither result nor error exercises the no-error gated branch.
+    let server = MockRpcServer::start(data_responses(
+        424_000_000,
+        r#"{"jsonrpc":"2.0","id":13}"#,
+        r#"{"jsonrpc":"2.0","id":14,"result":423999000}"#,
+    ));
+    let report = run_check(data_args(server.url.clone())).await.unwrap();
+    server.join();
+
+    assert_eq!(
+        report.program_accounts,
+        Some(solana_infra_doctor::checks::ProgramAccountsReadiness::Gated)
+    );
+    assert_eq!(report.archival_depth_slots, Some(1_000));
+}
+
+#[tokio::test]
+async fn data_archival_failure_warns_but_gpa_ready() {
+    let server = MockRpcServer::start(data_responses(
+        424_000_000,
+        r#"{"jsonrpc":"2.0","id":13,"result":[]}"#,
+        r#"{"jsonrpc":"2.0","id":14,"error":{"code":-32000,"message":"unavailable"}}"#,
+    ));
+    let report = run_check(data_args(server.url.clone())).await.unwrap();
+    server.join();
+
+    assert_eq!(
+        report.program_accounts,
+        Some(solana_infra_doctor::checks::ProgramAccountsReadiness::Ready)
+    );
+    assert_eq!(report.oldest_available_slot, None);
+    assert_eq!(report.archival_depth_slots, None);
+    // The archival probe failed (informational) → WARNING, not BAD.
+    assert_eq!(report.verdict, Verdict::Warning);
+}
+
+#[tokio::test]
+async fn data_archival_without_current_slot_omits_depth() {
+    // getSlot (id 4) fails, so the current slot is unknown; archival still reports
+    // the oldest slot but cannot compute a depth.
+    let server = MockRpcServer::start(vec![
+        MockResponse::ok(health_ok()),
+        MockResponse::ok(version_ok()),
+        MockResponse::ok(genesis_ok()),
+        MockResponse::ok(
+            r#"{"jsonrpc":"2.0","id":4,"error":{"code":-32000,"message":"unavailable"}}"#,
+        ),
+        MockResponse::ok(latest_blockhash_ok()),
+        MockResponse::ok(blockhash_valid_ok()),
+        MockResponse::ok(performance_ok()),
+        MockResponse::ok(r#"{"jsonrpc":"2.0","id":8,"result":100}"#),
+        MockResponse::ok(r#"{"jsonrpc":"2.0","id":9,"result":1700000000}"#),
+        MockResponse::ok(
+            r#"{"jsonrpc":"2.0","id":10,"result":[{"slot":1,"prioritizationFee":0}]}"#,
+        ),
+        MockResponse::ok(token_program_account_ok(11)),
+        MockResponse::ok(token_program_account_ok(12)),
+        MockResponse::ok(r#"{"jsonrpc":"2.0","id":13,"result":[]}"#),
+        MockResponse::ok(r#"{"jsonrpc":"2.0","id":14,"result":421000000}"#),
+    ]);
+    let report = run_check(data_args(server.url.clone())).await.unwrap();
+    server.join();
+
+    assert_eq!(report.oldest_available_slot, Some(421_000_000));
+    assert_eq!(report.archival_depth_slots, None);
+    // getSlot is a critical Core check, so the run is BAD overall.
+    assert_eq!(report.verdict, Verdict::Bad);
+    let verbose = render_human(&report, plain(), true);
+    assert!(verbose.contains("history from slot 421000000"));
+}
+
+#[tokio::test]
+async fn data_probe_transport_failure_is_degraded() {
+    // Only the 12 core responses are served; the data probes (13, 14) hit a closed
+    // port → transport failure → Degraded gPA and a failed archival probe.
+    let server = MockRpcServer::start(healthy_rpc_responses(424_000_000));
+    let mut args = data_args(server.url.clone());
+    // A custom (default) program; the request never reaches a live server.
+    args.data_program = Some("ComputeBudget111111111111111111111111111111".to_string());
+    let report = run_check(args).await.unwrap();
+    server.join();
+
+    assert_eq!(
+        report.program_accounts,
+        Some(solana_infra_doctor::checks::ProgramAccountsReadiness::Degraded)
+    );
+    assert_eq!(report.oldest_available_slot, None);
+    // Informational transport failures cap the verdict at WARNING.
+    assert_eq!(report.verdict, Verdict::Warning);
+
+    // Rendering the degraded readiness with no archival slot covers those branches.
+    let concise = render_human(&report, plain(), false);
+    assert!(concise.contains("getProgramAccounts degraded"));
+}
+
+// --- compare --data: indexer profile scores data-readiness ---
+
+#[test]
+fn indexer_profile_scores_and_flags_data_readiness() {
+    use solana_infra_doctor::checks::ProgramAccountsReadiness;
+    fn ep(readiness: Option<ProgramAccountsReadiness>, oldest: Option<u64>) -> CompareEndpoint {
+        CompareEndpoint {
+            index: 1,
+            url: "https://e.example.com/".to_string(),
+            genesis_hash: None,
+            verdict: Verdict::Good,
+            score: 0,
+            slot: Some(100),
+            slot_lag: Some(0),
+            average_latency_ms: Some(900),
+            block_time_lag_secs: Some(10),
+            prioritization_fee_median: None,
+            token_program_ready: true,
+            token_2022_ready: true,
+            program_accounts: readiness,
+            oldest_available_slot: oldest,
+            archival_depth_slots: None,
+            failed_checks: Vec::new(),
+            blockhash_valid: true,
+            notes: Vec::new(),
+        }
+    }
+    let ready = score_endpoint(
+        CompareProfile::Indexer,
+        &ep(Some(ProgramAccountsReadiness::Ready), Some(0)),
+    );
+    let none = score_endpoint(CompareProfile::Indexer, &ep(None, None));
+    let degraded = score_endpoint(
+        CompareProfile::Indexer,
+        &ep(Some(ProgramAccountsReadiness::Degraded), None),
+    );
+    let gated = score_endpoint(
+        CompareProfile::Indexer,
+        &ep(Some(ProgramAccountsReadiness::Gated), Some(500)),
+    );
+    assert!(ready > none, "ready+archival should beat neutral");
+    assert!(none > degraded, "degraded should subtract");
+    assert!(degraded > gated, "gated should be worst");
+
+    // Other profiles ignore data-readiness entirely.
+    let general_ready = score_endpoint(
+        CompareProfile::General,
+        &ep(Some(ProgramAccountsReadiness::Ready), Some(0)),
+    );
+    let general_gated = score_endpoint(
+        CompareProfile::General,
+        &ep(Some(ProgramAccountsReadiness::Gated), Some(500)),
+    );
+    assert_eq!(general_ready, general_gated);
+}
+
+#[tokio::test]
+async fn compare_data_ranks_indexer_and_flags_gated() {
+    use solana_infra_doctor::checks::ProgramAccountsReadiness;
+    let ready = MockRpcServer::start(data_responses(
+        200,
+        r#"{"jsonrpc":"2.0","id":13,"result":[]}"#,
+        r#"{"jsonrpc":"2.0","id":14,"result":0}"#,
+    ));
+    let gated = MockRpcServer::start(data_responses(
+        190,
+        r#"{"jsonrpc":"2.0","id":13,"error":{"code":-32010,"message":"excluded from account secondary indexes"}}"#,
+        r#"{"jsonrpc":"2.0","id":14,"result":423000000}"#,
+    ));
+
+    let report = run_compare(CompareArgs {
+        rpc: vec![ready.url.clone(), gated.url.clone()],
+        profile: CompareProfile::Indexer,
+        json: false,
+        report: None,
+        data: true,
+        data_program: None,
+        timeout_ms: 1_000,
+    })
+    .await
+    .unwrap();
+    ready.join();
+    gated.join();
+
+    assert_eq!(
+        report.endpoints[0].program_accounts,
+        Some(ProgramAccountsReadiness::Ready)
+    );
+    assert_eq!(report.endpoints[0].oldest_available_slot, Some(0));
+    assert_eq!(
+        report.endpoints[1].program_accounts,
+        Some(ProgramAccountsReadiness::Gated)
+    );
+    // The ready, full-archival endpoint outranks the gated one.
+    assert!(report.endpoints[0].score > report.endpoints[1].score);
+    assert_eq!(report.best_endpoint_index, Some(1));
+    // The gated endpoint carries the indexer advisory note.
+    assert!(
+        report.endpoints[1]
+            .notes
+            .iter()
+            .any(|note| note.contains("getProgramAccounts is gated"))
+    );
+
+    // Human (verbose) and Markdown render the data-readiness fields.
+    let human = solana_infra_doctor::compare::render_human(&report, plain(), true);
+    assert!(human.contains("getProgramAccounts"));
+    assert!(human.contains("gated"));
+    assert!(human.contains("Archival"));
+    let md = solana_infra_doctor::compare::render_markdown(&report);
+    assert!(md.contains("- getProgramAccounts: ready"));
+    assert!(md.contains("- Archival: full (from genesis)"));
+}
+
+#[test]
+fn indexer_degraded_data_readiness_notes_and_renders() {
+    use solana_infra_doctor::checks::ProgramAccountsReadiness;
+    use solana_infra_doctor::compare::{build_compare_report, render_human, render_markdown};
+
+    let mut degraded = compare_check_report(
+        "https://degraded.example.com/",
+        Verdict::Good,
+        Some(100),
+        Some(50),
+        true,
+        &[],
+    );
+    degraded.program_accounts = Some(ProgramAccountsReadiness::Degraded);
+    degraded.oldest_available_slot = None;
+    let healthy = compare_check_report(
+        "https://healthy.example.com/",
+        Verdict::Good,
+        Some(100),
+        Some(50),
+        true,
+        &[],
+    );
+
+    let report = build_compare_report(CompareProfile::Indexer, &[degraded, healthy]);
+    assert!(
+        report.endpoints[0]
+            .notes
+            .iter()
+            .any(|note| note.contains("could not be determined"))
+    );
+
+    let human = render_human(&report, plain(), true);
+    assert!(human.contains("degraded"));
+    let md = render_markdown(&report);
+    assert!(md.contains("- getProgramAccounts: degraded"));
+    assert!(md.contains("- Archival: n/a"));
 }

@@ -1,0 +1,24 @@
+# sol-doctor real-run evidence
+# command:   ./target/release/sol-doctor ws --rpc https://api.mainnet-beta.solana.com --subscription logs --verbose --color never
+# endpoint:  wss://api.mainnet-beta.solana.com (public, logsSubscribe)
+# version:   sol-doctor 0.13.0 (commit b3f771f)
+# captured:  2026-06-05T20:35:20Z (UTC)
+# redaction: public endpoint, no credentials used.
+# ----------------------------------------------------------------------
+Solana Infra Doctor · WebSocket Readiness
+
+Target
+RPC         https://api.mainnet-beta.solana.com/
+WebSocket   wss://api.mainnet-beta.solana.com/
+
+Result
+GOOD   WebSocket readiness checks passed
+
+Checks
+Check                 Status    Detail
+Connect               PASS      55 ms
+Subscribe             PASS      logsSubscribe · id 1
+First notification    PASS      332 ms
+Unsubscribe           PASS
+Close                 PASS
+# exit: 0

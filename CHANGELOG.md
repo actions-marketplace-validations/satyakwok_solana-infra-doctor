@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.14.1 - Unreleased
+
+### Documentation / metadata
+- List exit codes in `sol-doctor --help` so CI users see them without leaving the
+  terminal (`0` GOOD | `1` WARNING | `2` BAD | `3` UNKNOWN).
+- Add a [glossary](docs/glossary.md) defining recurring RPC readiness terms
+  (slot lag, freshness, archival depth, etc.).
+
+## 0.14.0 - 2026-06-06
+
+### Added
+- A top-level **`schema_version`** field on `check`, `compare`, and `ws` JSON
+  output (previously only on the Yellowstone gRPC JSON), so every `--json`
+  payload is versioned for forward-compatible consumption.
+
+### Documentation / metadata
+- Document the data-readiness (`--data`) output and add real terminal
+  screenshots for `check --data` and `compare --data`.
+- Add `homepage` and `documentation` to the crate metadata; correct the
+  resilience module doc (HTTP 5xx is not retried — only timeouts, connection
+  errors, and 429).
+
+## 0.13.0 - 2026-06-05
+
+- Add **`sol-doctor compare --data`**: run the data-readiness checks across every
+  endpoint and let the **`indexer` profile score them** — `getProgramAccounts`
+  enablement and archival depth now feed the indexer ranking, so `compare` can
+  answer *"which provider should I pay for my indexer."* A `gated`
+  `getProgramAccounts` materially lowers an endpoint's indexer score and adds an
+  advisory note; a `ready` endpoint with full archival is rewarded. The fields
+  appear in the JSON and Markdown comparison reports. Off by default; other
+  profiles ignore data-readiness.
+- Add **`sol-doctor check --data`**: data-readiness checks for indexer and
+  data-pipeline workloads, under a new informational `Data` category.
+  - **`getProgramAccounts` enablement** — a bounded probe (a `dataSize: 1` filter
+    that matches no account, plus `dataSlice` length `0`) detects whether the
+    method is enabled without enumerating a large account set. Classified as
+    `ready`, `gated` (disabled or the program is excluded from the account
+    secondary indexes), or `degraded` (transport failure). A `gated` result is a
+    capability fact, not an endpoint failure: it does **not** change the general
+    verdict. Pass `--data-program <PUBKEY>` to probe your own program (the default
+    is a small, non-excluded program that reflects method enablement).
+  - **Archival history depth** — `getFirstAvailableBlock` reports the oldest slot
+    the endpoint can serve (`0` = history from genesis / full archival) and the
+    depth in slots behind the current slot.
+  - Data-capability probes are excluded from the latency average that drives the
+    verdict (a slow `getProgramAccounts` does not make a healthy endpoint look
+    slow), and the JSON report gains `program_accounts`, `oldest_available_slot`,
+    and `archival_depth_slots` fields (present only with `--data`). The checks are
+    off by default; `--data` adds two extra requests.
+
 ## 0.12.0 - 2026-06-05
 
 - Add **`sol-doctor grpc compare`**: rank multiple Yellowstone gRPC endpoints for

@@ -9,7 +9,8 @@ use std::path::PathBuf;
 #[command(
     name = "sol-doctor",
     version,
-    about = "A Rust CLI for Solana RPC production-readiness diagnostics, comparison, and WebSocket checks."
+    about = "A Rust CLI for Solana RPC production-readiness diagnostics, comparison, and WebSocket checks.",
+    after_help = "Exit codes: 0 GOOD | 1 WARNING | 2 BAD | 3 UNKNOWN"
 )]
 pub struct Cli {
     /// The subcommand to run.
@@ -201,6 +202,17 @@ pub struct CheckArgs {
     #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u32).range(1..=1000))]
     pub samples: u32,
 
+    /// Run data-readiness checks: `getProgramAccounts` enablement and archival
+    /// history depth. Off by default; these add a couple of extra requests.
+    #[arg(long)]
+    pub data: bool,
+
+    /// Program to probe for `getProgramAccounts` readiness (default: a small,
+    /// non-excluded program). Pass your own program to test its gPA availability;
+    /// only used with `--data`.
+    #[arg(long)]
+    pub data_program: Option<String>,
+
     /// Per-request timeout in milliseconds.
     #[arg(long, default_value_t = 5_000)]
     pub timeout_ms: u64,
@@ -224,6 +236,17 @@ pub struct CompareArgs {
     /// Write a Markdown report to this path.
     #[arg(long)]
     pub report: Option<PathBuf>,
+
+    /// Run data-readiness checks (`getProgramAccounts` enablement + archival depth)
+    /// for every endpoint. Off by default; the `indexer` profile scores them when
+    /// enabled. Adds two requests per endpoint.
+    #[arg(long)]
+    pub data: bool,
+
+    /// Program to probe for `getProgramAccounts` readiness when `--data` is set
+    /// (default: a small, non-excluded program). Applies to every endpoint.
+    #[arg(long)]
+    pub data_program: Option<String>,
 
     /// Per-request timeout in milliseconds.
     #[arg(long, default_value_t = 5_000)]
